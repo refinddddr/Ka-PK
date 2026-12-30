@@ -21,12 +21,12 @@
   ];
 
   const DEFAULT_ANGGOTA = [
-    { id: 'ANG01', nama: 'Refin', jabatan: 'Anggota PK', status: 'Aktif', created_at: '' },
-    { id: 'ANG02', nama: 'Afifah', jabatan: 'Anggota PK', status: 'Aktif', created_at: '' },
-    { id: 'ANG03', nama: 'Riri', jabatan: 'Anggota PK', status: 'Aktif', created_at: '' },
-    { id: 'ANG04', nama: 'Adri', jabatan: 'Anggota PK', status: 'Aktif', created_at: '' },
-    { id: 'ANG05', nama: 'Yuk Ida', jabatan: 'Anggota PK', status: 'Aktif', created_at: '' },
-    { id: 'ANG06', nama: 'Kak Adit', jabatan: 'Anggota PK', status: 'Aktif', created_at: '' }
+    { id: 'ANG01', nama: 'Refin Dragus Pratama', jabatan: 'Anggota PK', status: 'Aktif', created_at: '' },
+    { id: 'ANG02', nama: 'Afifah Sholihah', jabatan: 'Anggota PK', status: 'Aktif', created_at: '' },
+    { id: 'ANG03', nama: 'Hasnur Riri', jabatan: 'Anggota PK', status: 'Aktif', created_at: '' },
+    { id: 'ANG04', nama: 'Adri Dwi Putra Sani', jabatan: 'Anggota PK', status: 'Aktif', created_at: '' },
+    { id: 'ANG05', nama: 'Samsidar', jabatan: 'Anggota PK', status: 'Aktif', created_at: '' },
+    { id: 'ANG06', nama: 'Aditya Dharma', jabatan: 'Anggota PK', status: 'Aktif', created_at: '' }
   ];
 
   const nowDate = new Date();
@@ -37,6 +37,7 @@
     activeMonth: nowDate.getMonth(),
     rekapIuranYear: nowDate.getFullYear(),
     riwayatFilterJenis: '',
+    riwayatFilterTahun: '',
     riwayatFilterBulan: '',
     role: 'peserta',
     adminUser: null,
@@ -213,7 +214,7 @@
     const syncBtn = el('btn-sync-now');
     syncBtn.classList.add('spinning');
     try {
-      const data = await apiGet({ action: 'getAll' });
+      const data = await apiGet({ action: 'sync' });
       if (data && (data.status === 'ok' || Array.isArray(data.transaksi))) {
         state.transaksi = Array.isArray(data.transaksi) ? data.transaksi : [];
         if (Array.isArray(data.kategori) && data.kategori.length) state.kategori = data.kategori;
@@ -362,21 +363,25 @@
 
   function renderRiwayat() {
     el('riwayat-jenis-label').textContent = state.riwayatFilterJenis || 'Semua Jenis';
+    el('riwayat-tahun-label').textContent = state.riwayatFilterTahun || 'Semua Tahun';
     if (state.riwayatFilterBulan) {
-      const [y, m] = state.riwayatFilterBulan.split('-');
-      el('riwayat-bulan-label').textContent = `${MONTHS_SHORT[parseInt(m, 10) - 1]} ${y}`;
+      const mIdx = parseInt(state.riwayatFilterBulan, 10) - 1;
+      el('riwayat-bulan-label').textContent = MONTHS_SHORT[mIdx] || state.riwayatFilterBulan;
     } else {
       el('riwayat-bulan-label').textContent = 'Semua Bulan';
     }
 
     const q = el('riwayat-search').value.trim().toLowerCase();
     const fJenis = state.riwayatFilterJenis;
+    const fTahun = state.riwayatFilterTahun;
     const fBulan = state.riwayatFilterBulan;
 
     const filtered = state.transaksi
       .filter((tx) => {
+        const tgl = String(tx.tanggal || '');
         if (fJenis && tx.jenis !== fJenis) return false;
-        if (fBulan && String(tx.tanggal || '').slice(0, 7) !== fBulan) return false;
+        if (fTahun && tgl.slice(0, 4) !== fTahun) return false;
+        if (fBulan && tgl.slice(5, 7) !== fBulan) return false;
         if (q) {
           const hay = `${tx.nama} ${tx.kategori} ${tx.lokasi} ${tx.catatan}`.toLowerCase();
           if (!hay.includes(q)) return false;
@@ -620,8 +625,8 @@
     }
 
     const fallbackAdmins = {
-      '1221': { id: 'ADM01', nama: 'Refin' },
-      '3321': { id: 'ADM02', nama: 'Afifah' }
+      '1221': { id: 'ADM01', nama: 'Refin Dragus Pratama' },
+      '3321': { id: 'ADM02', nama: 'Afifah Sholihah' }
     };
     if (fallbackAdmins[pin]) {
       state.role = 'admin';
@@ -735,7 +740,7 @@
 
       ctx.fillStyle = '#1E293B';
       ctx.font = 'bold 22px sans-serif';
-      ctx.fillText(String(val), 80, y + 32);
+      ctx.fillText(String(val), 80, y + 32, w - 160);
 
       ctx.fillStyle = '#E2E8F0';
       ctx.fillRect(80, y + 48, w - 160, 2);
@@ -1044,6 +1049,7 @@
 
     el('kas-rutin-panel').classList.toggle('hidden', !isKasRutin);
     el('tx-nama-group').classList.toggle('hidden', isKasRutin);
+    el('tx-lokasi-group').classList.toggle('hidden', isKasRutin);
 
     if (isKasRutin) {
       renderKasRutinPanel();
@@ -1152,7 +1158,7 @@
       kategori: state.sheet.kategori,
       nama,
       nominal,
-      lokasi: el('tx-lokasi').value.trim(),
+      lokasi: isKasRutin ? '' : el('tx-lokasi').value.trim(),
       catatan,
       foto_url: state.sheet.fotoUrl || '',
       foto_base64: state.sheet.fotoBase64 || '',
@@ -1480,17 +1486,58 @@
       });
     });
 
+    el('btn-riwayat-tahun').addEventListener('click', () => {
+      const yearSet = new Set([String(nowDate.getFullYear())]);
+      state.transaksi.forEach((tx) => {
+        const y = String(tx.tanggal || '').slice(0, 4);
+        if (/^\d{4}$/.test(y)) yearSet.add(y);
+      });
+      const options = [{ value: '', label: 'Semua Tahun' }];
+      Array.from(yearSet).sort().reverse().forEach((y) => {
+        options.push({ value: y, label: y });
+      });
+      openCustomPicker('Filter Tahun', options, state.riwayatFilterTahun, (val) => {
+        state.riwayatFilterTahun = val;
+        if (val) {
+          const validMonths = new Set();
+          state.transaksi.forEach((tx) => {
+            const tgl = String(tx.tanggal || '');
+            if (tgl.slice(0, 4) === val && /^\d{4}-\d{2}/.test(tgl)) {
+              validMonths.add(tgl.slice(5, 7));
+            }
+          });
+          if (state.riwayatFilterBulan && !validMonths.has(state.riwayatFilterBulan)) {
+            state.riwayatFilterBulan = '';
+          }
+        }
+        renderRiwayat();
+      });
+    });
+
     el('btn-riwayat-bulan').addEventListener('click', () => {
       const monthSet = new Set();
       state.transaksi.forEach((tx) => {
-        const ym = String(tx.tanggal || '').slice(0, 7);
-        if (/^\d{4}-\d{2}$/.test(ym)) monthSet.add(ym);
+        const tgl = String(tx.tanggal || '');
+        if (/^\d{4}-\d{2}/.test(tgl)) {
+          if (!state.riwayatFilterTahun || tgl.slice(0, 4) === state.riwayatFilterTahun) {
+            monthSet.add(tgl.slice(5, 7));
+          }
+        }
       });
       const options = [{ value: '', label: 'Semua Bulan' }];
-      Array.from(monthSet).sort().reverse().forEach((ym) => {
-        const [y, m] = ym.split('-');
-        options.push({ value: ym, label: `${MONTHS_SHORT[parseInt(m, 10) - 1]} ${y}` });
-      });
+      if (state.riwayatFilterTahun) {
+        MONTHS_ID.forEach((mName, idx) => {
+          const mm = String(idx + 1).padStart(2, '0');
+          if (monthSet.size === 0 || monthSet.has(mm)) {
+            options.push({ value: mm, label: `${mName} ${state.riwayatFilterTahun}` });
+          }
+        });
+      } else {
+        Array.from(monthSet).sort().forEach((mm) => {
+          const mIdx = parseInt(mm, 10) - 1;
+          options.push({ value: mm, label: MONTHS_ID[mIdx] || mm });
+        });
+      }
       openCustomPicker('Filter Bulan', options, state.riwayatFilterBulan, (val) => {
         state.riwayatFilterBulan = val;
         renderRiwayat();

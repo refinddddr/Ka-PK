@@ -510,17 +510,17 @@ body::-webkit-scrollbar {
 .tx-title {
   font-size: 14px;
   font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .tx-sub {
   font-size: 12px;
   color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .tx-right {
@@ -617,12 +617,16 @@ body::-webkit-scrollbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 10px;
 }
 
 .monitoring-name {
   font-weight: 700;
   font-size: 14px;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .monitoring-status {
@@ -1423,6 +1427,26 @@ body::-webkit-scrollbar {
   width: auto;
   padding: 7px 12px;
   font-size: 13px;
+}
+
+.neu-picker-compact {
+  padding: 10px 10px;
+  font-size: 12px;
+  gap: 4px;
+}
+
+.neu-picker-compact span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manage-row-title,
+.manage-row-sub,
+.picker-option {
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .picker-list {

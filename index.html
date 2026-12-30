@@ -102,16 +102,22 @@
             </svg>
             <input type="text" id="riwayat-search" class="neu-input-bare" placeholder="Cari nama, kategori, lokasi, catatan...">
           </div>
-          <div class="filter-row filter-row-2">
-            <button type="button" id="btn-riwayat-jenis" class="neu-picker-btn">
+          <div class="filter-row">
+            <button type="button" id="btn-riwayat-jenis" class="neu-picker-btn neu-picker-compact">
               <span id="riwayat-jenis-label">Semua Jenis</span>
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="6 9 12 15 18 9"/>
               </svg>
             </button>
-            <button type="button" id="btn-riwayat-bulan" class="neu-picker-btn">
+            <button type="button" id="btn-riwayat-tahun" class="neu-picker-btn neu-picker-compact">
+              <span id="riwayat-tahun-label">Semua Tahun</span>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </button>
+            <button type="button" id="btn-riwayat-bulan" class="neu-picker-btn neu-picker-compact">
               <span id="riwayat-bulan-label">Semua Bulan</span>
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="6 9 12 15 18 9"/>
               </svg>
             </button>
@@ -409,7 +415,7 @@
             </div>
           </div>
 
-          <div class="form-group">
+          <div class="form-group" id="tx-lokasi-group">
             <label for="tx-lokasi">Kegiatan / Toko</label>
             <input type="text" id="tx-lokasi" class="neu-input" placeholder="Contoh: Rapat Bidang PK / Toko Jaya">
           </div>
