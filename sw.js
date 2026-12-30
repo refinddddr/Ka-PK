@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kas-pk-v1';
+const CACHE_NAME = 'kas-pk-v2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

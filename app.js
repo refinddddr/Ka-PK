@@ -190,6 +190,7 @@
     if (!CONFIG.GAS_WEB_APP_URL) return null;
     const qs = new URLSearchParams(params).toString();
     const res = await fetch(`${CONFIG.GAS_WEB_APP_URL}?${qs}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
     return res.json();
   }
 
@@ -200,6 +201,7 @@
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(payload)
     });
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
     return res.json();
   }
 
@@ -212,7 +214,7 @@
     syncBtn.classList.add('spinning');
     try {
       const data = await apiGet({ action: 'getAll' });
-      if (data && data.status === 'ok') {
+      if (data && (data.status === 'ok' || Array.isArray(data.transaksi))) {
         state.transaksi = Array.isArray(data.transaksi) ? data.transaksi : [];
         if (Array.isArray(data.kategori) && data.kategori.length) state.kategori = data.kategori;
         if (Array.isArray(data.anggota) && data.anggota.length) state.anggota = data.anggota;
@@ -227,8 +229,12 @@
         saveLocalState();
         renderAll();
         if (manual) showToast('Data tersinkronisasi');
+      } else {
+        console.error('autoFetchFromGas invalid response:', data);
+        if (manual) showToast('Respons server tidak valid');
       }
     } catch (err) {
+      console.error('autoFetchFromGas error:', err);
       if (manual) showToast('Gagal sinkronisasi dengan server');
     } finally {
       syncBtn.classList.remove('spinning');
@@ -608,6 +614,7 @@
           return;
         }
       } catch (err) {
+        console.error('verifyAdminPin error:', err);
         showToast('Gagal verifikasi ke server, mencoba lokal');
       }
     }
@@ -1184,6 +1191,7 @@
           renderAll();
         }
       } catch (err) {
+        console.error('saveSingleTx error:', err);
         showToast('Tersimpan lokal, gagal kirim ke server');
       }
     }
@@ -1256,6 +1264,7 @@
       try {
         await apiPost({ action: 'addBatchTransaksi', data: items });
       } catch (err) {
+        console.error('commitBatch error:', err);
         showToast('Batch tersimpan lokal, gagal sinkron ke server');
       }
     }
@@ -1272,6 +1281,7 @@
       try {
         await apiPost({ action: 'deleteTransaksi', id });
       } catch (err) {
+        console.error('deleteTransaksi error:', err);
         showToast('Gagal hapus di server');
       }
     }
