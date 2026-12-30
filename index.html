@@ -131,13 +131,23 @@
           <button type="button" id="btn-rekap-month" class="neu-btn month-picker-btn">
             <span id="rekap-active-month-label">Desember 2026</span>
           </button>
-          <button type="button" id="btn-copy-wa-rekap" class="neu-btn neu-btn-accent">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
-              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-            </svg>
-            <span>Salin Ringkasan WA</span>
-          </button>
+          <div class="rekap-action-group">
+            <button type="button" id="btn-open-laporan" class="neu-btn hidden">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span>Unduh Laporan</span>
+            </button>
+            <button type="button" id="btn-copy-wa-rekap" class="neu-btn neu-btn-accent">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              <span>Salin Ringkasan WA</span>
+            </button>
+          </div>
         </div>
 
         <div class="neu-card rekap-summary-card">
@@ -388,7 +398,7 @@
             </div>
           </div>
 
-          <div class="form-group">
+          <div class="form-group" id="tx-foto-group">
             <label>Foto Nota (Opsional)</label>
             <div class="photo-btn-row">
               <button type="button" id="btn-foto-kamera" class="neu-btn photo-btn">
@@ -427,6 +437,7 @@
         </div>
 
         <div class="step2-footer" id="step2-footer-satuan">
+          <button type="button" id="btn-edit-delete-tx" class="neu-btn hidden" style="color: var(--danger);">Hapus</button>
           <button type="button" id="btn-save-tx" class="neu-btn neu-btn-accent full-width">Simpan Transaksi</button>
         </div>
         <div class="step2-footer hidden" id="step2-footer-batch">
@@ -513,7 +524,10 @@
       </div>
       <div class="nota-actions">
         <button type="button" id="btn-nota-download" class="neu-btn">Unduh PNG</button>
-        <button type="button" id="btn-nota-wa" class="neu-btn neu-btn-accent">Kirim WhatsApp</button>
+        <button type="button" id="btn-nota-wa" class="neu-btn neu-btn-accent">Kirim Gambar WA</button>
+      </div>
+      <div class="nota-actions" style="margin-top: 8px;">
+        <button type="button" id="btn-nota-wa-text" class="neu-btn">Kirim Teks WA</button>
       </div>
       <button type="button" class="neu-btn full-width modal-close-btn" style="margin-top: 10px;">Tutup</button>
     </div>
@@ -553,6 +567,36 @@
       </div>
     </div>
   </div>
+
+  <div id="laporan-sheet-backdrop" class="sheet-backdrop hidden">
+    <div id="laporan-sheet" class="bottom-sheet" role="dialog" aria-modal="true">
+      <div class="sheet-handle-area">
+        <div class="sheet-handle"></div>
+      </div>
+      <div class="modal-header">
+        <h3 class="modal-title">Unduh Laporan</h3>
+        <button type="button" id="btn-close-laporan" class="neu-btn-sm">Tutup</button>
+      </div>
+      <div class="form-group">
+        <label>Pilih Periode</label>
+        <div class="seg-control seg-control-3" id="laporan-periode-seg">
+          <button type="button" class="seg-btn active" data-periode="bulan">Bulan Ini</button>
+          <button type="button" class="seg-btn" data-periode="tahun">Tahun Ini</button>
+          <button type="button" class="seg-btn" data-periode="semua">Semua Data</button>
+        </div>
+        <div id="laporan-periode-info" class="setting-desc" style="margin-top: 8px;"></div>
+      </div>
+      <div class="form-group" style="margin-top: 14px;">
+        <label>Pilih Format</label>
+        <div class="nota-actions">
+          <button type="button" id="btn-laporan-pdf" class="neu-btn neu-btn-accent">PDF Laporan</button>
+          <button type="button" id="btn-laporan-csv" class="neu-btn">Excel (.csv)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="print-report" class="print-report"></div>
 
   <div id="toast" class="toast hidden"></div>
 

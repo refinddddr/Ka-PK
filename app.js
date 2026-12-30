@@ -172,18 +172,21 @@
     const btnLogout = el('btn-admin-logout');
     const adminPanels = el('admin-only-panels');
 
+    const btnLaporan = el('btn-open-laporan');
     if (state.role === 'admin' && state.adminUser) {
       akunName.textContent = `Admin: ${state.adminUser.nama}`;
       akunAvatar.textContent = state.adminUser.nama.charAt(0).toUpperCase();
       btnLogin.classList.add('hidden');
       btnLogout.classList.remove('hidden');
       adminPanels.classList.remove('hidden');
+      if (btnLaporan) btnLaporan.classList.remove('hidden');
     } else {
       akunName.textContent = 'Anggota (Mode Lihat)';
       akunAvatar.textContent = 'A';
       btnLogin.classList.remove('hidden');
       btnLogout.classList.add('hidden');
       adminPanels.classList.add('hidden');
+      if (btnLaporan) btnLaporan.classList.add('hidden');
     }
   }
 
@@ -257,18 +260,93 @@
     renderAll();
   }
 
-  function extractIuranMonths(tx) {
-    if (tx.kategori !== 'Kas Rutin' || tx.jenis !== 'Pemasukan') return [];
-    const note = String(tx.catatan || '');
-    const match = note.match(/Iuran:\s*([0-9,\-\s]+)/i);
-    if (match && match[1]) {
-      return match[1]
+  function parsePeriodeKasRutin(tx) {
+    if (!tx || tx.kategori !== 'Kas Rutin' || tx.jenis !== 'Pemasukan') return [];
+    const note = String(tx.catatan || '').trim();
+    const tgl = String(tx.tanggal || '').slice(0, 10);
+    const defaultYear = /^\d{4}/.test(tgl) ? parseInt(tgl.slice(0, 4), 10) : nowDate.getFullYear();
+    const defaultMonth = /^\d{4}-\d{2}/.test(tgl) ? parseInt(tgl.slice(5, 7), 10) : (nowDate.getMonth() + 1);
+
+    const tagMatch = note.match(/Iuran:\s*([0-9,\-\s]+)/i);
+    if (tagMatch && tagMatch[1]) {
+      const tagged = tagMatch[1]
         .split(',')
         .map((s) => s.trim())
-        .filter((s) => /^\d{4}-\d{2}$/.test(s));
+        .filter((s) => /^\d{4}-\d{2}$/.test(s))
+        .map((ym) => ({
+          tahun: parseInt(ym.slice(0, 4), 10),
+          bulan: parseInt(ym.slice(5, 7), 10)
+        }));
+      if (tagged.length) return tagged;
     }
-    const ym = String(tx.tanggal || '').slice(0, 7);
-    return /^\d{4}-\d{2}$/.test(ym) ? [ym] : [];
+
+    const monthDict = {
+      januari: 1, jan: 1,
+      februari: 2, feb: 2,
+      maret: 3, mar: 3,
+      april: 4, apr: 4,
+      mei: 5,
+      juni: 6, jun: 6,
+      juli: 7, jul: 7,
+      agustus: 8, agu: 8, ags: 8,
+      september: 9, sep: 9,
+      oktober: 10, okt: 10,
+      november: 11, nov: 11,
+      desember: 12, des: 12
+    };
+
+    const lower = note.toLowerCase();
+    const yearMatches = lower.match(/\b(20\d{2})\b/g);
+    const noteYear = yearMatches && yearMatches.length ? parseInt(yearMatches[yearMatches.length - 1], 10) : defaultYear;
+
+    const results = [];
+    const seen = new Set();
+    const pushPair = (tahun, bulan) => {
+      if (bulan < 1 || bulan > 12) return;
+      const key = `${tahun}-${bulan}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        results.push({ tahun, bulan });
+      }
+    };
+
+    const monthNamesPattern = Object.keys(monthDict).sort((a, b) => b.length - a.length).join('|');
+    const rangeRegex = new RegExp(`\\b(${monthNamesPattern})\\b\\s*(?:-|–|s\\/d|sd|sampai)\\s*\\b(${monthNamesPattern})\\b(?:\\s*(20\\d{2}))?`, 'gi');
+
+    let matchedRange = false;
+    let mRange;
+    while ((mRange = rangeRegex.exec(lower)) !== null) {
+      matchedRange = true;
+      const startM = monthDict[mRange[1].toLowerCase()];
+      const endM = monthDict[mRange[2].toLowerCase()];
+      const y = mRange[3] ? parseInt(mRange[3], 10) : noteYear;
+      if (startM && endM) {
+        if (startM <= endM) {
+          for (let m = startM; m <= endM; m++) pushPair(y, m);
+        } else {
+          for (let m = startM; m <= 12; m++) pushPair(y, m);
+          for (let m = 1; m <= endM; m++) pushPair(y + 1, m);
+        }
+      }
+    }
+
+    if (!matchedRange) {
+      const singleRegex = new RegExp(`\\b(${monthNamesPattern})\\b(?:\\s*(20\\d{2}))?`, 'gi');
+      let mSingle;
+      while ((mSingle = singleRegex.exec(lower)) !== null) {
+        const mNum = monthDict[mSingle[1].toLowerCase()];
+        const y = mSingle[2] ? parseInt(mSingle[2], 10) : noteYear;
+        if (mNum) pushPair(y, mNum);
+      }
+    }
+
+    if (results.length) return results;
+    return [{ tahun: defaultYear, bulan: defaultMonth }];
+  }
+
+  function extractIuranMonths(tx) {
+    const pairs = parsePeriodeKasRutin(tx);
+    return pairs.map((p) => `${p.tahun}-${String(p.bulan).padStart(2, '0')}`);
   }
 
   function formatPeriodeLabel(ymList) {
@@ -427,32 +505,49 @@
     monList.innerHTML = '';
     const activeMembers = state.anggota.filter((a) => String(a.status).toLowerCase() === 'aktif');
 
+    const isAdmin = state.role === 'admin';
     activeMembers.forEach((member) => {
-      const paidSet = new Set();
+      const paidMap = {};
       state.transaksi.forEach((tx) => {
         if (
           tx.jenis === 'Pemasukan' &&
           tx.kategori === 'Kas Rutin' &&
           String(tx.nama || '').trim().toLowerCase() === String(member.nama).trim().toLowerCase()
         ) {
-          extractIuranMonths(tx).forEach((ym) => {
-            if (ym.startsWith(`${state.rekapIuranYear}-`)) {
-              paidSet.add(ym);
+          parsePeriodeKasRutin(tx).forEach((p) => {
+            if (p.tahun === Number(state.rekapIuranYear)) {
+              const ym = `${p.tahun}-${String(p.bulan).padStart(2, '0')}`;
+              paidMap[ym] = tx;
             }
           });
         }
       });
 
-      const count = paidSet.size;
+      const count = Object.keys(paidMap).length;
       const statusText = count >= 12 ? '12/12 bulan — Lunas' : `${count}/12 bulan`;
       const card = document.createElement('div');
       card.className = 'monitoring-card';
 
-      let monthsHtml = '';
+      const monthsWrap = document.createElement('div');
+      monthsWrap.className = 'monitoring-months';
+
       for (let m = 0; m < 12; m++) {
         const ym = `${state.rekapIuranYear}-${String(m + 1).padStart(2, '0')}`;
-        const isPaid = paidSet.has(ym);
-        monthsHtml += `<div class="mon-pill ${isPaid ? 'paid' : ''}">${MONTHS_SHORT[m]}</div>`;
+        const paidTx = paidMap[ym] || null;
+        const pill = document.createElement(isAdmin ? 'button' : 'div');
+        if (isAdmin) pill.type = 'button';
+        pill.className = `mon-pill ${paidTx ? 'paid' : ''} ${isAdmin ? 'interactive' : ''}`;
+        pill.textContent = MONTHS_SHORT[m];
+        if (isAdmin) {
+          pill.addEventListener('click', () => {
+            if (paidTx) {
+              openInputSheetForEdit(paidTx);
+            } else {
+              openKasRutinForMemberMonth(member.nama, Number(state.rekapIuranYear), ym);
+            }
+          });
+        }
+        monthsWrap.appendChild(pill);
       }
 
       card.innerHTML = `
@@ -460,8 +555,8 @@
           <span class="monitoring-name">${escapeHtml(member.nama)}</span>
           <span class="monitoring-status">${statusText}</span>
         </div>
-        <div class="monitoring-months">${monthsHtml}</div>
       `;
+      card.appendChild(monthsWrap);
       monList.appendChild(card);
     });
 
@@ -836,15 +931,13 @@
     openModal('modal-datepicker');
   }
 
-  function shareNotaWa() {
-    const tx = state.currentNotaTx;
-    if (!tx) return;
+  function buildNotaNarasi(tx) {
     const months = extractIuranMonths(tx);
     const periodeLabel = formatPeriodeLabel(months);
     const jumlahBulan = months.length || 1;
     const adminName = (state.adminUser && state.adminUser.nama) ? state.adminUser.nama : 'Admin Kas PK';
 
-    const narasiVersi1 = [
+    return [
       '*TANDA TERIMA KAS PK*',
       '*Bidang Pencegahan dan Kesiapsiagaan — BPBD Kab. OKU Timur*',
       '',
@@ -857,6 +950,17 @@
       '',
       'Terima kasih atas partisipasinya. Data pembayaran telah tercatat di aplikasi *Kas PK*.'
     ].join('\n');
+  }
+
+  function shareNotaWa() {
+    const tx = state.currentNotaTx;
+    if (!tx) return;
+    const narasiVersi1 = buildNotaNarasi(tx);
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(narasiVersi1).catch(() => {});
+    }
+    showToast('Narasi disalin — tinggal tempel di pesan WA');
 
     const filename = `nota-kpk-${tx.id}.png`;
     el('nota-canvas').toBlob(async (blob) => {
@@ -880,6 +984,46 @@
       downloadBlob(blob, filename);
       window.open(`https://wa.me/?text=${encodeURIComponent(narasiVersi1)}`, '_blank');
     }, 'image/png');
+  }
+
+  function shareNotaWaText() {
+    const tx = state.currentNotaTx;
+    if (!tx) return;
+    const narasiVersi1 = buildNotaNarasi(tx);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(narasiVersi1).catch(() => {});
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(narasiVersi1)}`, '_blank');
+  }
+
+  function openKasRutinForMemberMonth(memberName, year, ym) {
+    if (state.role !== 'admin') {
+      showToast('Login Admin diperlukan');
+      openPinModal();
+      return;
+    }
+    state.sheet.editingId = null;
+    state.sheet.mode = 'satuan';
+    state.sheet.flowJenis = 'Kas Rutin';
+    state.sheet.jenis = 'Pemasukan';
+    state.sheet.kategori = 'Kas Rutin';
+    state.sheet.tanggal = todayIso();
+    state.sheet.selectedAnggota = memberName;
+    state.sheet.iuranYear = year;
+    state.sheet.selectedMonths = [ym];
+    state.sheet.fotoBase64 = '';
+    state.sheet.fotoUrl = '';
+
+    el('tx-tanggal-label').textContent = formatDateId(state.sheet.tanggal);
+    el('tx-nama').value = memberName;
+    el('tx-lokasi').value = '';
+    el('tx-catatan').value = '';
+    el('foto-preview-box').classList.add('hidden');
+
+    setSheetMode('satuan');
+    setSheetJenis('Kas Rutin', false);
+    showSheetStep(2);
+    el('input-sheet-backdrop').classList.remove('hidden');
   }
 
   function openInputSheet() {
@@ -1047,9 +1191,12 @@
       });
     }
 
+    const isExpense = state.sheet.jenis === 'Pengeluaran';
     el('kas-rutin-panel').classList.toggle('hidden', !isKasRutin);
     el('tx-nama-group').classList.toggle('hidden', isKasRutin);
-    el('tx-lokasi-group').classList.toggle('hidden', isKasRutin);
+    el('tx-lokasi-group').classList.toggle('hidden', !isExpense);
+    el('tx-foto-group').classList.toggle('hidden', !isExpense);
+    el('btn-edit-delete-tx').classList.toggle('hidden', !state.sheet.editingId);
 
     if (isKasRutin) {
       renderKasRutinPanel();
@@ -1150,6 +1297,7 @@
       catatan = catatan ? `${tag} | ${catatan}` : tag;
     }
 
+    const isExpense = state.sheet.jenis === 'Pengeluaran';
     return {
       id: state.sheet.editingId || `TRX${Date.now()}`,
       tanggal: state.sheet.tanggal || todayIso(),
@@ -1158,10 +1306,10 @@
       kategori: state.sheet.kategori,
       nama,
       nominal,
-      lokasi: isKasRutin ? '' : el('tx-lokasi').value.trim(),
+      lokasi: isExpense ? el('tx-lokasi').value.trim() : '',
       catatan,
-      foto_url: state.sheet.fotoUrl || '',
-      foto_base64: state.sheet.fotoBase64 || '',
+      foto_url: isExpense ? (state.sheet.fotoUrl || '') : '',
+      foto_base64: isExpense ? (state.sheet.fotoBase64 || '') : '',
       created_at: new Date().toISOString()
     };
   }
@@ -1409,6 +1557,182 @@
     if (CONFIG.GAS_WEB_APP_URL) {
       apiPost({ action: 'deleteKategori', id }).catch(() => {});
     }
+  }
+
+  let laporanPeriode = 'bulan';
+
+  function getLaporanInfoText() {
+    if (laporanPeriode === 'bulan') {
+      return `Periode: ${MONTHS_ID[state.activeMonth]} ${state.activeYear}`;
+    }
+    if (laporanPeriode === 'tahun') {
+      return `Periode: Tahun ${state.rekapIuranYear}`;
+    }
+    return 'Periode: Semua Data';
+  }
+
+  function getLaporanTxs() {
+    const mKey = getActiveMonthKey();
+    const yStr = String(state.rekapIuranYear);
+    return [...state.transaksi]
+      .filter((tx) => {
+        const tgl = String(tx.tanggal || '');
+        if (laporanPeriode === 'bulan') return tgl.slice(0, 7) === mKey;
+        if (laporanPeriode === 'tahun') return tgl.slice(0, 4) === yStr;
+        return true;
+      })
+      .sort((a, b) => String(a.tanggal).localeCompare(String(b.tanggal)));
+  }
+
+  function openLaporanSheet() {
+    if (state.role !== 'admin') return;
+    el('laporan-periode-info').textContent = getLaporanInfoText();
+    el('laporan-sheet-backdrop').classList.remove('hidden');
+  }
+
+  function closeLaporanSheet() {
+    el('laporan-sheet-backdrop').classList.add('hidden');
+  }
+
+  function exportLaporanCsv() {
+    const txs = getLaporanTxs();
+    const headers = ['Tanggal', 'ID', 'Jenis', 'Kategori', 'Nama', 'Nominal', 'Lokasi', 'Catatan'];
+    const lines = [headers.join(';')];
+    txs.forEach((tx) => {
+      const vals = [
+        String(tx.tanggal || '').slice(0, 10),
+        tx.id || '',
+        tx.jenis || '',
+        tx.kategori || '',
+        tx.nama || '',
+        Math.round(Number(tx.nominal) || 0),
+        tx.lokasi || '',
+        tx.catatan || ''
+      ].map((v) => `"${String(v).replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`);
+      lines.push(vals.join(';'));
+    });
+    const suffix = laporanPeriode === 'bulan' ? getActiveMonthKey() : (laporanPeriode === 'tahun' ? state.rekapIuranYear : 'Semua');
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    downloadBlob(blob, `Laporan_Kas_PK_${suffix}.csv`);
+    closeLaporanSheet();
+    showToast('File Excel (.csv) diunduh');
+  }
+
+  function printLaporanPdf() {
+    const txs = getLaporanTxs();
+    let totalIn = 0;
+    let totalOut = 0;
+    txs.forEach((tx) => {
+      const nom = Number(tx.nominal) || 0;
+      if (tx.jenis === 'Pemasukan') totalIn += nom;
+      else totalOut += nom;
+    });
+    const saldoAkhir = totalIn - totalOut;
+
+    const txRows = txs.length
+      ? txs.map((tx) => `
+        <tr>
+          <td>${formatDateId(tx.tanggal)}</td>
+          <td>${escapeHtml(tx.id)}</td>
+          <td>${escapeHtml(tx.jenis)}</td>
+          <td>${escapeHtml(tx.kategori)}</td>
+          <td>${escapeHtml(tx.nama)}</td>
+          <td class="pr-num">${formatRp(tx.nominal)}</td>
+          <td>${escapeHtml(tx.catatan || '-')}</td>
+        </tr>
+      `).join('')
+      : '<tr><td colspan="7" style="text-align:center;">Tidak ada transaksi pada periode ini.</td></tr>';
+
+    const monYear = laporanPeriode === 'bulan' ? state.activeYear : Number(state.rekapIuranYear);
+    const activeMembers = state.anggota.filter((a) => String(a.status).toLowerCase() === 'aktif');
+    const monRows = activeMembers.map((member) => {
+      const paidSet = new Set();
+      state.transaksi.forEach((tx) => {
+        if (
+          tx.jenis === 'Pemasukan' &&
+          tx.kategori === 'Kas Rutin' &&
+          String(tx.nama || '').trim().toLowerCase() === String(member.nama).trim().toLowerCase()
+        ) {
+          parsePeriodeKasRutin(tx).forEach((p) => {
+            if (p.tahun === monYear) paidSet.add(p.bulan);
+          });
+        }
+      });
+      let cells = '';
+      for (let m = 1; m <= 12; m++) {
+        cells += `<td style="text-align:center;">${paidSet.has(m) ? '✓' : '-'}</td>`;
+      }
+      return `
+        <tr>
+          <td>${escapeHtml(member.nama)}</td>
+          ${cells}
+          <td class="pr-num">${paidSet.size}/12</td>
+        </tr>
+      `;
+    }).join('');
+
+    const monthHeaders = MONTHS_SHORT.map((m) => `<th style="text-align:center;">${m}</th>`).join('');
+    el('print-report').innerHTML = `
+      <div class="pr-header">
+        <svg viewBox="0 0 64 64" width="42" height="42" fill="none">
+          <rect x="2" y="2" width="60" height="60" rx="16" fill="#EFF1F5" stroke="#0F172A" stroke-width="2"/>
+          <path d="M16 20V44M26 20L17 32L26.5 44" stroke="#0F172A" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M31 20V44M31 20H37.5C41 20 43.5 22.5 43.5 26C43.5 29.5 41 32 37.5 32H31" stroke="#10B981" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M47 20V44M55 20L47.5 32L55.5 44" stroke="#0F172A" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div>
+          <div class="pr-title">Laporan Keuangan — Kas PK</div>
+          <div class="pr-sub">Bidang Pencegahan dan Kesiapsiagaan — BPBD Kab. OKU Timur</div>
+          <div class="pr-sub">${escapeHtml(getLaporanInfoText())}</div>
+        </div>
+      </div>
+
+      <div class="pr-summary">
+        <div class="pr-sum-box">
+          <div class="pr-sum-label">Total Pemasukan</div>
+          <div class="pr-sum-val">${formatRp(totalIn)}</div>
+        </div>
+        <div class="pr-sum-box">
+          <div class="pr-sum-label">Total Pengeluaran</div>
+          <div class="pr-sum-val">${formatRp(totalOut)}</div>
+        </div>
+        <div class="pr-sum-box">
+          <div class="pr-sum-label">Saldo Akhir</div>
+          <div class="pr-sum-val">${formatRp(saldoAkhir)}</div>
+        </div>
+      </div>
+
+      <div class="pr-section-title">Rincian Transaksi</div>
+      <table class="pr-table">
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>ID</th>
+            <th>Jenis</th>
+            <th>Kategori</th>
+            <th>Nama</th>
+            <th class="pr-num">Nominal</th>
+            <th>Catatan</th>
+          </tr>
+        </thead>
+        <tbody>${txRows}</tbody>
+      </table>
+
+      <div class="pr-section-title">Rekap Monitoring Iuran Anggota (${monYear})</div>
+      <table class="pr-table">
+        <thead>
+          <tr>
+            <th>Nama Anggota</th>
+            ${monthHeaders}
+            <th class="pr-num">Total</th>
+          </tr>
+        </thead>
+        <tbody>${monRows}</tbody>
+      </table>
+    `;
+
+    closeLaporanSheet();
+    setTimeout(() => window.print(), 180);
   }
 
   function exportCsv() {
@@ -1701,6 +2025,29 @@
       }, 'image/png');
     });
     el('btn-nota-wa').addEventListener('click', shareNotaWa);
+    el('btn-nota-wa-text').addEventListener('click', shareNotaWaText);
+
+    el('btn-edit-delete-tx').addEventListener('click', () => {
+      if (!state.sheet.editingId) return;
+      const targetId = state.sheet.editingId;
+      closeInputSheet();
+      deleteTransaksi(targetId);
+    });
+
+    el('btn-open-laporan').addEventListener('click', openLaporanSheet);
+    el('btn-close-laporan').addEventListener('click', closeLaporanSheet);
+    el('laporan-sheet-backdrop').addEventListener('click', (e) => {
+      if (e.target === el('laporan-sheet-backdrop')) closeLaporanSheet();
+    });
+    el('laporan-periode-seg').querySelectorAll('button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        laporanPeriode = btn.dataset.periode;
+        el('laporan-periode-seg').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+        el('laporan-periode-info').textContent = getLaporanInfoText();
+      });
+    });
+    el('btn-laporan-pdf').addEventListener('click', printLaporanPdf);
+    el('btn-laporan-csv').addEventListener('click', exportLaporanCsv);
 
     el('btn-add-anggota').addEventListener('click', () => openAnggotaModal(null));
     el('btn-add-kategori').addEventListener('click', openKategoriModal);
