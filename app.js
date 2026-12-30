@@ -36,6 +36,8 @@
     activeYear: nowDate.getFullYear(),
     activeMonth: nowDate.getMonth(),
     rekapIuranYear: nowDate.getFullYear(),
+    riwayatFilterJenis: '',
+    riwayatFilterBulan: '',
     role: 'peserta',
     adminUser: null,
     darkMode: false,
@@ -50,9 +52,12 @@
     },
     sheet: {
       mode: 'satuan',
+      flowJenis: 'Pemasukan',
       jenis: 'Pemasukan',
       nominalStr: '0',
-      kategori: 'Kas Rutin',
+      kategori: 'Sumbangan',
+      tanggal: todayIso(),
+      selectedAnggota: '',
       selectedMonths: [],
       iuranYear: nowDate.getFullYear(),
       fotoBase64: '',
@@ -350,33 +355,21 @@
   }
 
   function renderRiwayat() {
-    const monthFilter = el('riwayat-filter-bulan');
-    const prevVal = monthFilter.value;
-    const monthSet = new Set();
-    state.transaksi.forEach((tx) => {
-      const ym = String(tx.tanggal || '').slice(0, 7);
-      if (/^\d{4}-\d{2}$/.test(ym)) monthSet.add(ym);
-    });
-    const monthsSorted = Array.from(monthSet).sort().reverse();
-    monthFilter.innerHTML = '<option value="">Semua Bulan</option>';
-    monthsSorted.forEach((ym) => {
-      const [y, m] = ym.split('-');
-      const opt = document.createElement('option');
-      opt.value = ym;
-      opt.textContent = `${MONTHS_SHORT[parseInt(m, 10) - 1]} ${y}`;
-      monthFilter.appendChild(opt);
-    });
-    monthFilter.value = prevVal;
+    el('riwayat-jenis-label').textContent = state.riwayatFilterJenis || 'Semua Jenis';
+    if (state.riwayatFilterBulan) {
+      const [y, m] = state.riwayatFilterBulan.split('-');
+      el('riwayat-bulan-label').textContent = `${MONTHS_SHORT[parseInt(m, 10) - 1]} ${y}`;
+    } else {
+      el('riwayat-bulan-label').textContent = 'Semua Bulan';
+    }
 
     const q = el('riwayat-search').value.trim().toLowerCase();
-    const fJenis = el('riwayat-filter-jenis').value;
-    const fPeran = el('riwayat-filter-peran').value;
-    const fBulan = monthFilter.value;
+    const fJenis = state.riwayatFilterJenis;
+    const fBulan = state.riwayatFilterBulan;
 
     const filtered = state.transaksi
       .filter((tx) => {
         if (fJenis && tx.jenis !== fJenis) return false;
-        if (fPeran && String(tx.peran).toLowerCase() !== fPeran) return false;
         if (fBulan && String(tx.tanggal || '').slice(0, 7) !== fBulan) return false;
         if (q) {
           const hay = `${tx.nama} ${tx.kategori} ${tx.lokasi} ${tx.catatan}`.toLowerCase();
@@ -403,7 +396,6 @@
     let mIn = 0;
     let mOut = 0;
     const catMap = {};
-    const peranMap = { admin: 0, peserta: 0 };
 
     monthTxs.forEach((tx) => {
       const nom = Number(tx.nominal) || 0;
@@ -412,26 +404,13 @@
 
       const cKey = `${tx.jenis} · ${tx.kategori}`;
       catMap[cKey] = (catMap[cKey] || 0) + nom;
-
-      const pKey = String(tx.peran || 'peserta').toLowerCase() === 'admin' ? 'admin' : 'peserta';
-      peranMap[pKey] += nom;
     });
 
     el('rekap-in').textContent = formatRp(mIn);
     el('rekap-out').textContent = formatRp(mOut);
     el('rekap-net').textContent = formatRp(mIn - mOut);
 
-    const yearSelect = el('rekap-iuran-year');
-    const curY = nowDate.getFullYear();
-    const years = [curY - 1, curY, curY + 1];
-    yearSelect.innerHTML = '';
-    years.forEach((y) => {
-      const opt = document.createElement('option');
-      opt.value = y;
-      opt.textContent = y;
-      yearSelect.appendChild(opt);
-    });
-    yearSelect.value = state.rekapIuranYear;
+    el('rekap-iuran-year-label').textContent = state.rekapIuranYear;
 
     const monList = el('monitoring-iuran-list');
     monList.innerHTML = '';
@@ -482,12 +461,6 @@
           .map(([k, v]) => `<div class="breakdown-row"><span>${escapeHtml(k)}</span><strong>${formatRp(v)}</strong></div>`)
           .join('')
       : '<div class="empty-state">Belum ada data kategori bulan ini.</div>';
-
-    const peranEl = el('rekap-peran-list');
-    peranEl.innerHTML = `
-      <div class="breakdown-row"><span>Admin</span><strong>${formatRp(peranMap.admin)}</strong></div>
-      <div class="breakdown-row"><span>Anggota</span><strong>${formatRp(peranMap.peserta)}</strong></div>
-    `;
   }
 
   function renderAkun() {
@@ -784,6 +757,73 @@
     ctx.closePath();
   }
 
+  function openCustomPicker(title, options, currentVal, onSelect) {
+    el('picker-modal-title').textContent = title;
+    const list = el('picker-modal-list');
+    list.innerHTML = '';
+    options.forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `picker-option ${String(opt.value) === String(currentVal) ? 'active' : ''}`;
+      btn.textContent = opt.label;
+      btn.addEventListener('click', () => {
+        closeAllModals();
+        onSelect(opt.value);
+      });
+      list.appendChild(btn);
+    });
+    openModal('modal-picker');
+  }
+
+  function openCustomDatePicker(currentIso, onSelect) {
+    const base = /^\d{4}-\d{2}-\d{2}$/.test(currentIso) ? currentIso : todayIso();
+    let [dpYear, dpMonth] = base.split('-').map((n) => parseInt(n, 10));
+    dpMonth -= 1;
+
+    const renderDp = () => {
+      el('dp-month-label').textContent = `${MONTHS_ID[dpMonth]} ${dpYear}`;
+      const grid = el('dp-days-grid');
+      grid.innerHTML = '';
+      const firstDay = new Date(dpYear, dpMonth, 1).getDay();
+      const daysInMonth = new Date(dpYear, dpMonth + 1, 0).getDate();
+
+      for (let i = 0; i < firstDay; i++) {
+        const empty = document.createElement('div');
+        empty.className = 'dp-day empty';
+        grid.appendChild(empty);
+      }
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${dpYear}-${String(dpMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `dp-day ${iso === base ? 'selected' : ''}`;
+        btn.textContent = d;
+        btn.addEventListener('click', () => {
+          closeAllModals();
+          onSelect(iso);
+        });
+        grid.appendChild(btn);
+      }
+    };
+
+    el('dp-prev-month').onclick = () => {
+      dpMonth--;
+      if (dpMonth < 0) { dpMonth = 11; dpYear--; }
+      renderDp();
+    };
+    el('dp-next-month').onclick = () => {
+      dpMonth++;
+      if (dpMonth > 11) { dpMonth = 0; dpYear++; }
+      renderDp();
+    };
+    el('dp-today-btn').onclick = () => {
+      closeAllModals();
+      onSelect(todayIso());
+    };
+    renderDp();
+    openModal('modal-datepicker');
+  }
+
   function shareNotaWa() {
     const tx = state.currentNotaTx;
     if (!tx) return;
@@ -792,7 +832,7 @@
     const jumlahBulan = months.length || 1;
     const adminName = (state.adminUser && state.adminUser.nama) ? state.adminUser.nama : 'Admin Kas PK';
 
-    const text = [
+    const narasiVersi1 = [
       '*TANDA TERIMA KAS PK*',
       '*Bidang Pencegahan dan Kesiapsiagaan — BPBD Kab. OKU Timur*',
       '',
@@ -806,7 +846,28 @@
       'Terima kasih atas partisipasinya. Data pembayaran telah tercatat di aplikasi *Kas PK*.'
     ].join('\n');
 
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+    const filename = `nota-kpk-${tx.id}.png`;
+    el('nota-canvas').toBlob(async (blob) => {
+      if (!blob) {
+        window.open(`https://wa.me/?text=${encodeURIComponent(narasiVersi1)}`, '_blank');
+        return;
+      }
+      const file = new File([blob], filename, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: 'Tanda Terima Kas PK',
+            text: narasiVersi1
+          });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      downloadBlob(blob, filename);
+      window.open(`https://wa.me/?text=${encodeURIComponent(narasiVersi1)}`, '_blank');
+    }, 'image/png');
   }
 
   function openInputSheet() {
@@ -819,17 +880,21 @@
     state.sheet.nominalStr = '0';
     state.sheet.fotoBase64 = '';
     state.sheet.fotoUrl = '';
+    state.sheet.tanggal = todayIso();
     state.sheet.selectedMonths = [`${state.activeYear}-${String(state.activeMonth + 1).padStart(2, '0')}`];
     state.sheet.iuranYear = state.activeYear;
+    const activeMembers = state.anggota.filter((a) => String(a.status).toLowerCase() === 'aktif');
+    state.sheet.selectedAnggota = activeMembers[0] ? activeMembers[0].nama : '';
 
-    el('tx-tanggal').value = todayIso();
+    el('tx-tanggal-label').textContent = formatDateId(state.sheet.tanggal);
     el('tx-nama').value = '';
     el('tx-lokasi').value = '';
     el('tx-catatan').value = '';
     el('foto-preview-box').classList.add('hidden');
 
     setSheetMode(state.sheet.mode);
-    setSheetJenis(state.sheet.jenis);
+    setSheetJenis('Pemasukan', false);
+    updateNumpadDisplay();
     showSheetStep(1);
     el('input-sheet-backdrop').classList.remove('hidden');
   }
@@ -837,14 +902,18 @@
   function openInputSheetForEdit(tx) {
     state.sheet.editingId = tx.id;
     state.sheet.mode = 'satuan';
+    const isKasRutin = tx.jenis === 'Pemasukan' && tx.kategori === 'Kas Rutin';
+    state.sheet.flowJenis = isKasRutin ? 'Kas Rutin' : tx.jenis;
     state.sheet.jenis = tx.jenis;
     state.sheet.nominalStr = String(Math.round(Number(tx.nominal) || 0));
     state.sheet.kategori = tx.kategori;
+    state.sheet.tanggal = String(tx.tanggal || todayIso()).slice(0, 10);
+    state.sheet.selectedAnggota = tx.nama || '';
     state.sheet.fotoBase64 = '';
     state.sheet.fotoUrl = tx.foto_url || '';
     state.sheet.selectedMonths = extractIuranMonths(tx);
 
-    el('tx-tanggal').value = String(tx.tanggal || todayIso()).slice(0, 10);
+    el('tx-tanggal-label').textContent = formatDateId(state.sheet.tanggal);
     el('tx-nama').value = tx.nama || '';
     el('tx-lokasi').value = tx.lokasi || '';
     el('tx-catatan').value = String(tx.catatan || '').replace(/Iuran:\s*[0-9,\-\s]+\|?/i, '').trim();
@@ -857,7 +926,7 @@
     }
 
     setSheetMode('satuan');
-    setSheetJenis(tx.jenis);
+    setSheetJenis(state.sheet.flowJenis, false);
     updateNumpadDisplay();
     showSheetStep(2);
     el('input-sheet-backdrop').classList.remove('hidden');
@@ -891,12 +960,23 @@
     el('step2-footer-batch').classList.toggle('hidden', !isBatch);
   }
 
-  function setSheetJenis(jenis) {
-    state.sheet.jenis = jenis;
+  function setSheetJenis(flowJenis, autoAdvance = true) {
+    state.sheet.flowJenis = flowJenis;
     document.querySelectorAll('[data-jenis]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.jenis === jenis);
+      b.classList.toggle('active', b.dataset.jenis === flowJenis);
     });
-    const cats = state.kategori.filter((k) => k.jenis === jenis);
+
+    if (flowJenis === 'Kas Rutin') {
+      state.sheet.jenis = 'Pemasukan';
+      state.sheet.kategori = 'Kas Rutin';
+      if (autoAdvance) {
+        showSheetStep(2);
+      }
+      return;
+    }
+
+    state.sheet.jenis = flowJenis;
+    const cats = state.kategori.filter((k) => k.jenis === flowJenis && !(flowJenis === 'Pemasukan' && k.nama === 'Kas Rutin'));
     if (!cats.some((c) => c.nama === state.sheet.kategori)) {
       state.sheet.kategori = cats[0] ? cats[0].nama : 'Lainnya';
     }
@@ -924,26 +1004,37 @@
   }
 
   function renderStep2() {
+    const isKasRutin = state.sheet.flowJenis === 'Kas Rutin';
     const nominal = parseInt(state.sheet.nominalStr, 10) || 0;
     el('step2-nominal-preview').textContent = formatRp(nominal);
-    el('step2-jenis-badge').textContent = state.sheet.jenis;
+    el('step2-jenis-badge').textContent = isKasRutin ? 'Kas Rutin' : state.sheet.jenis;
+    el('btn-step2-back').textContent = isKasRutin ? '← Jenis' : '← Nominal';
+    el('tx-tanggal-label').textContent = formatDateId(state.sheet.tanggal);
 
     const carousel = el('kategori-carousel');
     carousel.innerHTML = '';
-    const cats = state.kategori.filter((k) => k.jenis === state.sheet.jenis);
-    cats.forEach((c) => {
+
+    if (isKasRutin) {
       const chip = document.createElement('button');
       chip.type = 'button';
-      chip.className = `kat-chip ${state.sheet.kategori === c.nama ? 'active' : ''}`;
-      chip.textContent = c.nama;
-      chip.addEventListener('click', () => {
-        state.sheet.kategori = c.nama;
-        renderStep2();
-      });
+      chip.className = 'kat-chip active locked';
+      chip.textContent = 'Kas Rutin';
       carousel.appendChild(chip);
-    });
+    } else {
+      const cats = state.kategori.filter((k) => k.jenis === state.sheet.jenis && !(state.sheet.jenis === 'Pemasukan' && k.nama === 'Kas Rutin'));
+      cats.forEach((c) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `kat-chip ${state.sheet.kategori === c.nama ? 'active' : ''}`;
+        chip.textContent = c.nama;
+        chip.addEventListener('click', () => {
+          state.sheet.kategori = c.nama;
+          renderStep2();
+        });
+        carousel.appendChild(chip);
+      });
+    }
 
-    const isKasRutin = state.sheet.jenis === 'Pemasukan' && state.sheet.kategori === 'Kas Rutin';
     el('kas-rutin-panel').classList.toggle('hidden', !isKasRutin);
     el('tx-nama-group').classList.toggle('hidden', isKasRutin);
 
@@ -953,34 +1044,14 @@
   }
 
   function renderKasRutinPanel() {
-    const sel = el('tx-anggota-select');
-    const prevMember = sel.value;
     const activeMembers = state.anggota.filter((a) => String(a.status).toLowerCase() === 'aktif');
-    sel.innerHTML = '';
-    activeMembers.forEach((a) => {
-      const opt = document.createElement('option');
-      opt.value = a.nama;
-      opt.textContent = a.nama;
-      sel.appendChild(opt);
-    });
-    if (prevMember && activeMembers.some((a) => a.nama === prevMember)) {
-      sel.value = prevMember;
-    } else if (el('tx-nama').value) {
-      sel.value = el('tx-nama').value;
+    if (!state.sheet.selectedAnggota || !activeMembers.some((a) => a.nama === state.sheet.selectedAnggota)) {
+      state.sheet.selectedAnggota = activeMembers[0] ? activeMembers[0].nama : '';
     }
+    el('tx-anggota-label').textContent = state.sheet.selectedAnggota || 'Pilih Anggota';
+    el('tx-iuran-year-label').textContent = state.sheet.iuranYear;
 
-    const yearSel = el('tx-iuran-year');
-    const curY = nowDate.getFullYear();
-    yearSel.innerHTML = '';
-    [curY - 1, curY, curY + 1].forEach((y) => {
-      const opt = document.createElement('option');
-      opt.value = y;
-      opt.textContent = y;
-      yearSel.appendChild(opt);
-    });
-    yearSel.value = state.sheet.iuranYear;
-
-    const selectedMember = sel.value;
+    const selectedMember = state.sheet.selectedAnggota;
     const paidMonths = new Set();
     state.transaksi.forEach((tx) => {
       if (tx.id !== state.sheet.editingId && tx.jenis === 'Pemasukan' && tx.kategori === 'Kas Rutin' && tx.nama === selectedMember) {
@@ -1047,14 +1118,14 @@
   }
 
   function buildTxPayloadFromStep2() {
-    const isKasRutin = state.sheet.jenis === 'Pemasukan' && state.sheet.kategori === 'Kas Rutin';
+    const isKasRutin = state.sheet.flowJenis === 'Kas Rutin';
     const nominal = parseInt(state.sheet.nominalStr, 10) || 0;
     if (nominal <= 0) {
       showToast('Nominal harus lebih dari 0');
       return null;
     }
 
-    const nama = isKasRutin ? el('tx-anggota-select').value : el('tx-nama').value.trim();
+    const nama = isKasRutin ? state.sheet.selectedAnggota : el('tx-nama').value.trim();
     if (!nama) {
       showToast('Nama item / anggota wajib diisi');
       return null;
@@ -1068,7 +1139,7 @@
 
     return {
       id: state.sheet.editingId || `TRX${Date.now()}`,
-      tanggal: el('tx-tanggal').value || todayIso(),
+      tanggal: state.sheet.tanggal || todayIso(),
       jenis: state.sheet.jenis,
       peran: state.role,
       kategori: state.sheet.kategori,
@@ -1207,6 +1278,7 @@
   }
 
   function openAnggotaModal(existing = null) {
+    let selectedStatus = existing ? existing.status : 'Aktif';
     el('entity-modal-title').textContent = existing ? 'Edit Anggota' : 'Tambah Anggota';
     el('entity-modal-body').innerHTML = `
       <div class="form-group">
@@ -1218,13 +1290,19 @@
         <input type="text" id="ent-ang-jabatan" class="neu-input" value="${escapeHtml(existing ? existing.jabatan : 'Anggota PK')}">
       </div>
       <div class="form-group">
-        <label for="ent-ang-status">Status</label>
-        <select id="ent-ang-status" class="neu-select">
-          <option value="Aktif" ${!existing || existing.status === 'Aktif' ? 'selected' : ''}>Aktif</option>
-          <option value="Nonaktif" ${existing && existing.status === 'Nonaktif' ? 'selected' : ''}>Nonaktif</option>
-        </select>
+        <label>Status</label>
+        <div class="seg-control" id="ent-ang-status-seg">
+          <button type="button" class="seg-btn ${selectedStatus === 'Aktif' ? 'active' : ''}" data-val="Aktif">Aktif</button>
+          <button type="button" class="seg-btn ${selectedStatus === 'Nonaktif' ? 'active' : ''}" data-val="Nonaktif">Nonaktif</button>
+        </div>
       </div>
     `;
+    el('ent-ang-status-seg').querySelectorAll('button').forEach((b) => {
+      b.addEventListener('click', () => {
+        selectedStatus = b.dataset.val;
+        el('ent-ang-status-seg').querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+      });
+    });
     el('btn-entity-save').onclick = async () => {
       const nama = el('ent-ang-nama').value.trim();
       if (!nama) return showToast('Nama wajib diisi');
@@ -1232,7 +1310,7 @@
         id: existing ? existing.id : `ANG${Date.now()}`,
         nama,
         jabatan: el('ent-ang-jabatan').value.trim() || 'Anggota PK',
-        status: el('ent-ang-status').value,
+        status: selectedStatus,
         created_at: existing ? existing.created_at : new Date().toISOString()
       };
       if (existing) {
@@ -1264,26 +1342,33 @@
   }
 
   function openKategoriModal() {
+    let selectedJenis = 'Pemasukan';
     el('entity-modal-title').textContent = 'Tambah Kategori';
     el('entity-modal-body').innerHTML = `
       <div class="form-group">
-        <label for="ent-kat-jenis">Jenis</label>
-        <select id="ent-kat-jenis" class="neu-select">
-          <option value="Pemasukan">Pemasukan</option>
-          <option value="Pengeluaran">Pengeluaran</option>
-        </select>
+        <label>Jenis</label>
+        <div class="seg-control" id="ent-kat-jenis-seg">
+          <button type="button" class="seg-btn active" data-val="Pemasukan">Pemasukan</button>
+          <button type="button" class="seg-btn" data-val="Pengeluaran">Pengeluaran</button>
+        </div>
       </div>
       <div class="form-group">
         <label for="ent-kat-nama">Nama Kategori</label>
         <input type="text" id="ent-kat-nama" class="neu-input" placeholder="Contoh: Perjalanan Dinas">
       </div>
     `;
+    el('ent-kat-jenis-seg').querySelectorAll('button').forEach((b) => {
+      b.addEventListener('click', () => {
+        selectedJenis = b.dataset.val;
+        el('ent-kat-jenis-seg').querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+      });
+    });
     el('btn-entity-save').onclick = async () => {
       const nama = el('ent-kat-nama').value.trim();
       if (!nama) return showToast('Nama kategori wajib diisi');
       const item = {
         id: `KAT${Date.now()}`,
-        jenis: el('ent-kat-jenis').value,
+        jenis: selectedJenis,
         nama,
         ikon: 'tag'
       };
@@ -1374,13 +1459,41 @@
     el('role-pill-btn').addEventListener('click', openTop3Modal);
 
     el('riwayat-search').addEventListener('input', renderRiwayat);
-    el('riwayat-filter-jenis').addEventListener('change', renderRiwayat);
-    el('riwayat-filter-peran').addEventListener('change', renderRiwayat);
-    el('riwayat-filter-bulan').addEventListener('change', renderRiwayat);
+    el('btn-riwayat-jenis').addEventListener('click', () => {
+      openCustomPicker('Filter Jenis', [
+        { value: '', label: 'Semua Jenis' },
+        { value: 'Pemasukan', label: 'Pemasukan' },
+        { value: 'Pengeluaran', label: 'Pengeluaran' }
+      ], state.riwayatFilterJenis, (val) => {
+        state.riwayatFilterJenis = val;
+        renderRiwayat();
+      });
+    });
 
-    el('rekap-iuran-year').addEventListener('change', (e) => {
-      state.rekapIuranYear = parseInt(e.target.value, 10);
-      renderRekap();
+    el('btn-riwayat-bulan').addEventListener('click', () => {
+      const monthSet = new Set();
+      state.transaksi.forEach((tx) => {
+        const ym = String(tx.tanggal || '').slice(0, 7);
+        if (/^\d{4}-\d{2}$/.test(ym)) monthSet.add(ym);
+      });
+      const options = [{ value: '', label: 'Semua Bulan' }];
+      Array.from(monthSet).sort().reverse().forEach((ym) => {
+        const [y, m] = ym.split('-');
+        options.push({ value: ym, label: `${MONTHS_SHORT[parseInt(m, 10) - 1]} ${y}` });
+      });
+      openCustomPicker('Filter Bulan', options, state.riwayatFilterBulan, (val) => {
+        state.riwayatFilterBulan = val;
+        renderRiwayat();
+      });
+    });
+
+    el('btn-rekap-iuran-year').addEventListener('click', () => {
+      const curY = nowDate.getFullYear();
+      const options = [curY - 1, curY, curY + 1].map((y) => ({ value: y, label: String(y) }));
+      openCustomPicker('Pilih Tahun Iuran', options, state.rekapIuranYear, (val) => {
+        state.rekapIuranYear = parseInt(val, 10);
+        renderRekap();
+      });
     });
 
     el('btn-copy-wa-rekap').addEventListener('click', () => {
@@ -1468,10 +1581,29 @@
       }
     }, { passive: true });
 
-    el('tx-anggota-select').addEventListener('change', renderKasRutinPanel);
-    el('tx-iuran-year').addEventListener('change', (e) => {
-      state.sheet.iuranYear = parseInt(e.target.value, 10);
-      renderKasRutinPanel();
+    el('btn-tx-tanggal').addEventListener('click', () => {
+      openCustomDatePicker(state.sheet.tanggal, (iso) => {
+        state.sheet.tanggal = iso;
+        el('tx-tanggal-label').textContent = formatDateId(iso);
+      });
+    });
+
+    el('btn-tx-anggota').addEventListener('click', () => {
+      const activeMembers = state.anggota.filter((a) => String(a.status).toLowerCase() === 'aktif');
+      const options = activeMembers.map((a) => ({ value: a.nama, label: a.nama }));
+      openCustomPicker('Pilih Anggota', options, state.sheet.selectedAnggota, (val) => {
+        state.sheet.selectedAnggota = val;
+        renderKasRutinPanel();
+      });
+    });
+
+    el('btn-tx-iuran-year').addEventListener('click', () => {
+      const curY = nowDate.getFullYear();
+      const options = [curY - 1, curY, curY + 1].map((y) => ({ value: y, label: String(y) }));
+      openCustomPicker('Tahun Periode Iuran', options, state.sheet.iuranYear, (val) => {
+        state.sheet.iuranYear = parseInt(val, 10);
+        renderKasRutinPanel();
+      });
     });
 
     el('btn-foto-kamera').addEventListener('click', () => el('input-foto-kamera').click());

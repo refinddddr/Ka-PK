@@ -102,20 +102,19 @@
             </svg>
             <input type="text" id="riwayat-search" class="neu-input-bare" placeholder="Cari nama, kategori, lokasi, catatan...">
           </div>
-          <div class="filter-row">
-            <select id="riwayat-filter-jenis" class="neu-select">
-              <option value="">Semua Jenis</option>
-              <option value="Pemasukan">Pemasukan</option>
-              <option value="Pengeluaran">Pengeluaran</option>
-            </select>
-            <select id="riwayat-filter-peran" class="neu-select">
-              <option value="">Semua Peran</option>
-              <option value="admin">Admin</option>
-              <option value="peserta">Anggota</option>
-            </select>
-            <select id="riwayat-filter-bulan" class="neu-select">
-              <option value="">Semua Bulan</option>
-            </select>
+          <div class="filter-row filter-row-2">
+            <button type="button" id="btn-riwayat-jenis" class="neu-picker-btn">
+              <span id="riwayat-jenis-label">Semua Jenis</span>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </button>
+            <button type="button" id="btn-riwayat-bulan" class="neu-picker-btn">
+              <span id="riwayat-bulan-label">Semua Bulan</span>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </button>
           </div>
         </div>
         <div id="riwayat-list" class="tx-list"></div>
@@ -154,7 +153,12 @@
 
         <div class="section-header-row">
           <h2 class="section-title">Monitoring Iuran Anggota</h2>
-          <select id="rekap-iuran-year" class="neu-select-sm"></select>
+          <button type="button" id="btn-rekap-iuran-year" class="neu-picker-btn neu-picker-sm">
+            <span id="rekap-iuran-year-label">2026</span>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </button>
         </div>
         <div id="monitoring-iuran-list" class="monitoring-list"></div>
 
@@ -162,11 +166,6 @@
           <h2 class="section-title">Breakdown Kategori</h2>
         </div>
         <div id="rekap-kategori-list" class="neu-card breakdown-card"></div>
-
-        <div class="section-header-row">
-          <h2 class="section-title">Perbandingan Peran</h2>
-        </div>
-        <div id="rekap-peran-list" class="neu-card breakdown-card"></div>
       </section>
 
       <section id="tab-akun" class="tab-view">
@@ -285,14 +284,15 @@
       </div>
 
       <div id="sheet-step-1" class="sheet-step active">
-        <div class="sheet-top-toggles">
+        <div class="sheet-top-toggles-stack">
           <div class="seg-control">
             <button type="button" class="seg-btn active" data-mode="satuan">Satuan</button>
             <button type="button" class="seg-btn" data-mode="batch">Batch</button>
           </div>
-          <div class="seg-control">
-            <button type="button" class="seg-btn active" data-jenis="Pemasukan">Pemasukan</button>
+          <div class="seg-control seg-control-3">
             <button type="button" class="seg-btn" data-jenis="Pengeluaran">Pengeluaran</button>
+            <button type="button" class="seg-btn active" data-jenis="Pemasukan">Pemasukan</button>
+            <button type="button" class="seg-btn" data-jenis="Kas Rutin">Kas Rutin</button>
           </div>
         </div>
 
@@ -340,8 +340,16 @@
 
           <div class="form-row-2">
             <div class="form-group">
-              <label for="tx-tanggal">Tanggal</label>
-              <input type="date" id="tx-tanggal" class="neu-input">
+              <label>Tanggal</label>
+              <button type="button" id="btn-tx-tanggal" class="neu-picker-btn full-width">
+                <span id="tx-tanggal-label">-</span>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="18" rx="4"/>
+                  <line x1="16" y1="2" x2="16" y2="6"/>
+                  <line x1="8" y1="2" x2="8" y2="6"/>
+                  <line x1="3" y1="10" x2="21" y2="10"/>
+                </svg>
+              </button>
             </div>
             <div class="form-group" id="tx-nama-group">
               <label for="tx-nama">Nama Item / Anggota</label>
@@ -351,13 +359,23 @@
 
           <div id="kas-rutin-panel" class="kas-rutin-panel hidden">
             <div class="form-group">
-              <label for="tx-anggota-select">Pilih Anggota</label>
-              <select id="tx-anggota-select" class="neu-select full-width"></select>
+              <label>Pilih Anggota</label>
+              <button type="button" id="btn-tx-anggota" class="neu-picker-btn full-width">
+                <span id="tx-anggota-label">Pilih Anggota</span>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"/>
+                </svg>
+              </button>
             </div>
             <div class="form-group">
               <div class="label-row">
                 <label>Periode Iuran (Multi-Bulan)</label>
-                <select id="tx-iuran-year" class="neu-select-sm"></select>
+                <button type="button" id="btn-tx-iuran-year" class="neu-picker-btn neu-picker-sm">
+                  <span id="tx-iuran-year-label">2026</span>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </button>
               </div>
               <div id="multi-month-grid" class="multi-month-grid"></div>
               <div id="multi-month-calc" class="multi-month-calc">0 bulan dipilih</div>
@@ -502,6 +520,30 @@
       <div class="nota-actions" style="margin-top: 14px;">
         <button type="button" class="neu-btn modal-close-btn">Batal</button>
         <button type="button" id="btn-entity-save" class="neu-btn neu-btn-accent">Simpan</button>
+      </div>
+    </div>
+
+    <div id="modal-picker" class="neu-modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="picker-modal-title" class="modal-title">Pilih Opsi</h3>
+      </div>
+      <div id="picker-modal-list" class="picker-list"></div>
+      <button type="button" class="neu-btn full-width modal-close-btn" style="margin-top: 12px;">Tutup</button>
+    </div>
+
+    <div id="modal-datepicker" class="neu-modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <button type="button" id="dp-prev-month" class="neu-icon-btn">‹</button>
+        <h3 id="dp-month-label" class="modal-title">Desember 2026</h3>
+        <button type="button" id="dp-next-month" class="neu-icon-btn">›</button>
+      </div>
+      <div class="dp-weekdays">
+        <span>Min</span><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span>
+      </div>
+      <div id="dp-days-grid" class="dp-days-grid"></div>
+      <div class="nota-actions" style="margin-top: 14px;">
+        <button type="button" id="dp-today-btn" class="neu-btn">Hari Ini</button>
+        <button type="button" class="neu-btn modal-close-btn">Tutup</button>
       </div>
     </div>
   </div>
