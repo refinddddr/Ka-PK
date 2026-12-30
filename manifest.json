@@ -1,0 +1,25 @@
+{
+  "name": "Kas PK — BPBD OKU Timur",
+  "short_name": "Kas PK",
+  "description": "Pencatatan kas rutin anggota, pemasukan, pengeluaran operasional, monitoring iuran, dan Nota Iuran Digital Bidang PK BPBD Kab. OKU Timur.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#EFF1F5",
+  "theme_color": "#EFF1F5",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
